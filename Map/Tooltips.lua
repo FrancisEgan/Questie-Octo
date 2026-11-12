@@ -433,8 +433,15 @@ local function PinCreatureLevelText(pin)
   return LevelText(low,high)
 end
 
+local function ClientSourceName(kind,id)
+  if not id then return nil end
+  if kind=="creature" then return QuestieOcto.API:GetCachedCreatureName(id) end
+  if kind=="gameObject" then return QuestieOcto.API:GetCachedObjectName(id) end
+  return nil
+end
+
 local function SourceDisplayName(source)
-  local name=tostring(source.name or "Creature")
+  local name=tostring(ClientSourceName("creature",source.id) or source.name or "Creature")
   local low,high=QuestieOcto.DatabaseAPI:GetCreatureLevelRange(source.id)
   local level=LevelText(low,high)
   if level then name=name.." ("..level..")" end
@@ -476,7 +483,8 @@ local function LiveObjectiveText(node)
   if state and objectiveIndex then
     for _,row in pairs(state.objectives or {}) do
       if tonumber(row.index)==objectiveIndex then
-        return row.text or row.rawText or node.objectiveText
+        if not row.rawTextIncomplete and row.rawText and row.rawText~="" then return row.rawText end
+        return row.text or node.objectiveText
       end
     end
   end
@@ -594,6 +602,13 @@ end
 
 local function QuestSourceTitle(pin)
   local title=pin.displayName or "Quest source"
+  -- Pins can predate the client's name cache. Resolve again on hover so an
+  -- English build-time name cannot hide a translation loaded since then.
+  local scripted=false
+  for _,entry in pairs(pin.entries or {}) do
+    if entry.node and entry.node.scriptedEncounterNote then scripted=true break end
+  end
+  if not scripted then title=ClientSourceName(pin.sourceKind,pin.sourceID) or title end
   local level=PinCreatureLevelText(pin)
   if level then title=title.." ("..level..")" end
   local rank=RareSourceInfo(pin)

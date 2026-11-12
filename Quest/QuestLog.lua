@@ -288,7 +288,7 @@ local function ReadObjectives(index,questID)
     -- number. Keep that numeric identity/order instead of relying on pairs(),
     -- whose iteration order can differ between Lua tables/clients. The row's
     -- text, progress and completion therefore stay attached to the same
-    -- objective while LocalizeObjectiveRows applies the compact DB ordinal.
+    -- objective while missing labels are filled from live IDs below.
     local objectiveKeys=SortedNumericKeys(apiObjectives)
     for keyIndex=1,table.getn(objectiveKeys) do
       local i=objectiveKeys[keyIndex]
@@ -445,23 +445,24 @@ local function LocalizeObjectiveRows(questID,objectives)
 
   for i=1,table.getn(objectives) do
     local row=objectives[i]
-    local id=tonumber(row and row.objectiveID)
-    local kind=LiveObjectiveKind(q,row)
-    local name=nil
+    -- Native labels may already be translated. Only repair incomplete reads,
+    -- and only when a live entity ID establishes the objective's identity.
+    -- Never infer identity from the database objective's array position.
+    if row and IsObjectiveTextIncomplete(row.text) then
+      local id=tonumber(row.objectiveID)
+      local kind=LiveObjectiveKind(q,row)
+      local name=nil
 
-    if id and kind=="creature" then name=QuestieOcto.DatabaseAPI:GetCreatureName(id)
-    elseif id and kind=="gameObject" then name=QuestieOcto.DatabaseAPI:GetObjectName(id)
-    elseif id and kind=="item" then name=QuestieOcto.DatabaseAPI:GetItemName(id) end
+      if id and kind=="creature" then name=QuestieOcto.DatabaseAPI:GetCreatureName(id)
+      elseif id and kind=="gameObject" then name=QuestieOcto.DatabaseAPI:GetObjectName(id)
+      elseif id and kind=="item" then name=QuestieOcto.DatabaseAPI:GetItemName(id) end
 
-    -- Never localize by objective array position. Questie 5/6 only assumes
-    -- positional identity when both sides contain one objective; pfQuest uses
-    -- ClassicAPI's live leaderboard ID. If no trustworthy ID is available,
-    -- keep Turtle's native objective text intact for the fallback matcher.
-    if row and name and name~="" then
-      if row.current~=nil and row.required~=nil then
-        row.text=name..": "..tostring(row.current).."/"..tostring(row.required)
-      else
-        row.text=name
+      if name and name~="" then
+        if row.current~=nil and row.required~=nil then
+          row.text=name..": "..tostring(row.current).."/"..tostring(row.required)
+        else
+          row.text=name
+        end
       end
     end
   end

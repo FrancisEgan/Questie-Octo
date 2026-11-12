@@ -9,6 +9,42 @@ local function Has(tableValue, functionName)
   return tableValue and type(tableValue[functionName])=="function"
 end
 
+-- These are cache-only reads. Never request every map entity from the server
+-- just to translate a marker; callers retain their packaged-name fallback.
+local function CachedEntityName(namespace,method,id)
+  if not Has(namespace,method) then return nil end
+  local ok,info=pcall(namespace[method],id)
+  if ok and type(info)=="table" and type(info.name)=="string" and info.name~="" then
+    return info.name
+  end
+  return nil
+end
+
+function A:GetCachedCreatureName(id)
+  return CachedEntityName(C_CreatureInfo,"GetCreatureInfoByID",id)
+end
+
+function A:GetCachedObjectName(id)
+  return CachedEntityName(C_GameObjectInfo,"GetGameObjectInfoByID",id)
+end
+
+function A:GetCachedItemName(id)
+  -- ClassicAPI's item-name getters warm the cache on a miss. Check first so
+  -- building world-wide markers does not query every packaged quest item.
+  if not Has(C_Item,"IsItemDataCachedByID") then return nil end
+  local ok,cached=pcall(C_Item.IsItemDataCachedByID,id)
+  if not ok or not cached then return nil end
+  if Has(C_Item,"GetItemNameByID") then
+    local ok,name=pcall(C_Item.GetItemNameByID,id)
+    if ok and type(name)=="string" and name~="" then return name end
+  end
+  if type(GetItemInfo)=="function" then
+    local ok,name=pcall(GetItemInfo,id)
+    if ok and type(name)=="string" and name~="" then return name end
+  end
+  return nil
+end
+
 function A:Validate()
   self.missing = {}
 

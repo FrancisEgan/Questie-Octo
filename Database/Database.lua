@@ -133,25 +133,31 @@ function DB:GetObjectRaw(id)
 end
 
 function DB:GetItemName(id)
+  local name=QuestieOcto.API:GetCachedItemName(id)
+  if name then return name end
+
   if pfDB and pfDB.items and pfDB.items.loc then
     local loc=pfDB.items.loc[id]
     if type(loc)=="string" and loc~="" then return loc end
   end
 
+  -- Retain the legacy client lookup for items absent from the package.
   if C_Item and C_Item.GetItemNameByID then
     local name=C_Item.GetItemNameByID(id)
-    if name then return name end
+    if name and name~="" then return name end
   end
-
   if GetItemInfo then
     local name=GetItemInfo(id)
-    if name then return name end
+    if name and name~="" then return name end
   end
 
   return "Item "..tostring(id)
 end
 
 function DB:GetCreatureName(id)
+  local name=QuestieOcto.API:GetCachedCreatureName(id)
+  if name then return name end
+
   if pfDB and pfDB.units and pfDB.units.loc then
     local loc=pfDB.units.loc[id]
     if type(loc)=="string" then return loc end
@@ -160,6 +166,9 @@ function DB:GetCreatureName(id)
 end
 
 function DB:GetObjectName(id)
+  local name=QuestieOcto.API:GetCachedObjectName(id)
+  if name then return name end
+
   if pfDB and pfDB.objects and pfDB.objects.loc then
     local loc=pfDB.objects.loc[id]
     if type(loc)=="string" then return loc end

@@ -155,4 +155,137 @@ QL:Refresh(true)
 checkTracker(nativeTitle)
 checkTooltips('[1] '..nativeTitle..' (6)')
 `, 'localization regression');
-console.log('Quest title validation passed (login, refresh, decorations, collapsed headers, cached tooltips and English fallback; Lua syntax checked).');
+execute(`
+local DB=QuestieOcto.DatabaseAPI
+local QL=QuestieOcto.QuestLog
+local runtime=QuestieOcto.RuntimePFDB
+runtime.items={loc={[10438]="Felix's Box"}}
+runtime.objects={loc={[148499]="Felix's Box"}}
+runtime.units={loc={[103]='Garrick Padfoot'}}
+runtime.quests.data[6].obj={I={10438}}
+QuestieOcto.QuestModel:Clear()
+nativeTitle='Um Dia Na Vida de um Refugiado'
+local objectiveText='Caixa de Félix: 0/1'
+local fulfilled=0
+function GetQuestLogLeaderBoardID() return 10438 end
+function GetNumQuestLeaderBoards() return 1 end
+C_QuestLog.GetQuestObjectives=function()
+  return {{text=objectiveText,type='item',numFulfilled=fulfilled,numRequired=1}}
+end
+local cachedItemName,cachedObjectName,cachedCreatureName
+local itemCached=true
+C_Item={
+  IsItemDataCachedByID=function() return itemCached end,
+  GetItemNameByID=function() assert(itemCached,'queried an uncached packaged item') return cachedItemName end
+}
+C_GameObjectInfo={GetGameObjectInfoByID=function()
+  if cachedObjectName~=nil then return {name=cachedObjectName} end
+end}
+C_CreatureInfo={GetCreatureInfoByID=function()
+  if cachedCreatureName~=nil then return {name=cachedCreatureName} end
+end}
+local node={questID=6,role='objectiveItemSource',sourceKind='gameObject',sourceID=148499,
+  objectiveIndex=1,objectiveText="Felix's Box: 0/1",itemID=10438,itemName="Felix's Box"}
+pin={displayName="Felix's Box",sourceKind='gameObject',sourceID=148499,entries={{node=node}}}
+options.enableTooltipsQuestLevel=false
+options.enableTooltipsQuestID=false
+local function checkObjectiveTooltips(sourceName,expectedObjective)
+  for _,full in ipairs({false,true}) do
+    pin.fullNode=full
+    for _,parent in ipairs({WorldMapButton,{}}) do
+      pin.GetParent=function() return parent end
+      local tooltip=parent==WorldMapButton and WorldMapTooltip or GameTooltip
+      QuestieOcto.Tooltips:Show(pin)
+      assert(tooltip.lines[1]==sourceName,'marker source name: '..tostring(tooltip.lines[1]))
+      assert(tooltip.lines[2]==nativeTitle,'localized quest title changed')
+      assert(tooltip.lines[3]=='  '..expectedObjective,'marker objective: '..tostring(tooltip.lines[3]))
+    end
+  end
+end
+
+-- Keep native translated objectives even before item/object cache data arrives.
+QL:Refresh(true)
+assert(QL.active[6].objectives[1].text==objectiveText,'native objective overwritten')
+checkObjectiveTooltips("Felix's Box",objectiveText)
+
+-- Cache fills after the pin is built: re-hover must show translated names.
+cachedItemName='Caixa de Félix'
+cachedObjectName='Caixa de Félix'
+cachedCreatureName='Garrick em português'
+assert(DB:GetItemName(10438)==cachedItemName,'packaged item name hid client translation')
+assert(DB:GetObjectName(148499)==cachedObjectName,'packaged object name hid client translation')
+assert(DB:GetCreatureName(103)==cachedCreatureName,'packaged creature name hid client translation')
+checkObjectiveTooltips(cachedObjectName,objectiveText)
+
+-- Creature headers also resolve at hover time; authored encounter names survive.
+pin.sourceKind='creature' pin.sourceID=103 node.sourceKind='creature' node.sourceID=103
+checkObjectiveTooltips(cachedCreatureName,objectiveText)
+node.scriptedEncounterNote='Interact with the event source'
+pin.displayName='Authored encounter source'
+pin.GetParent=function() return WorldMapButton end
+QuestieOcto.Tooltips:Show(pin)
+assert(WorldMapTooltip.lines[1]=='Authored encounter source')
+node.scriptedEncounterNote=nil
+pin.sourceKind='gameObject' pin.sourceID=148499 node.sourceKind='gameObject' node.sourceID=148499
+pin.displayName="Felix's Box"
+
+-- Preferring client names must not warm all packaged items during a map build.
+itemCached=false
+assert(DB:GetItemName(10438)=="Felix's Box")
+itemCached=true
+
+-- Counters and labels update without rebuilding the old English pin snapshot.
+objectiveText='Caixa de Félix: 1/1'
+fulfilled=1
+QL:Refresh(true)
+checkObjectiveTooltips(cachedObjectName,objectiveText)
+headerCollapsed=true
+QL:Refresh(true)
+checkObjectiveTooltips(cachedObjectName,objectiveText)
+headerCollapsed=false
+
+-- An incomplete current read must not replace a previously settled translation.
+objectiveText=': 1/1'
+cachedItemName=nil
+QL:Refresh(true)
+checkObjectiveTooltips(cachedObjectName,'Caixa de Félix: 1/1')
+
+-- The older leaderboard-only path preserves translated text too.
+C_QuestLog.GetQuestObjectives=nil
+objectiveText='Caixa de Félix: 0/1'
+GetQuestLogLeaderBoard=function() return objectiveText,'item',false end
+QL:Refresh(true)
+checkObjectiveTooltips(cachedObjectName,objectiveText)
+
+-- With no settled prior label, repair a counter-only row using its live ID.
+QL.active={}
+objectiveText=': 0/1'
+cachedItemName='Caixa de Félix'
+QL:Refresh(true)
+assert(QL.active[6].objectives[1].rawTextIncomplete)
+checkObjectiveTooltips(cachedObjectName,'Caixa de Félix: 0/1')
+cachedItemName=nil
+QL.active={}
+QL:Refresh(true)
+checkObjectiveTooltips(cachedObjectName,"Felix's Box: 0/1")
+
+-- Cold/empty/absent APIs fall back to packaged names; fallback is not cached.
+cachedObjectName=''
+cachedCreatureName=''
+assert(DB:GetItemName(10438)=="Felix's Box")
+assert(DB:GetObjectName(148499)=="Felix's Box")
+assert(DB:GetCreatureName(103)=='Garrick Padfoot')
+GetItemInfo=function() return 'Caixa do cache padrão' end
+assert(DB:GetItemName(10438)=='Caixa do cache padrão')
+GetItemInfo=nil
+C_Item.IsItemDataCachedByID=nil
+assert(DB:GetItemName(10438)=="Felix's Box")
+C_Item=nil C_GameObjectInfo=nil C_CreatureInfo=nil
+assert(DB:GetItemName(10438)=="Felix's Box")
+assert(DB:GetObjectName(148499)=="Felix's Box")
+assert(DB:GetCreatureName(103)=='Garrick Padfoot')
+assert(DB:GetItemName(99999)=='Item 99999')
+assert(DB:GetObjectName(99999)=='Object 99999')
+assert(DB:GetCreatureName(99999)=='Creature 99999')
+`, 'objective localization regression');
+console.log('Quest localization validation passed (titles, native objectives, cached marker names, map/minimap, collapsed headers and English fallback; Lua syntax checked).');
