@@ -154,6 +154,17 @@ function QM:Clear()
   self.cache={}
 end
 
+-- Resolve at display time: this model may have been cached before acceptance,
+-- and collapsed headers hide the native rows while retaining active state.
+-- Do not store client titles in the shared database/model/search caches.
+function QM:GetDisplayTitle(questID,fallbackTitle)
+  local active=QuestieOcto.QuestLog and QuestieOcto.QuestLog.active
+  local state=active and active[tonumber(questID) or questID]
+  local title=state and state.title
+  if type(title)=="string" and title~="" then return title end
+  return fallbackTitle
+end
+
 
 local function ObservedRepeatables()
   QuestieOctoGlobalDB=QuestieOctoGlobalDB or {}

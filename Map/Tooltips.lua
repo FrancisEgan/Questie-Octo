@@ -142,7 +142,7 @@ local function QuestHasEliteMarker(q)
 end
 
 local function QuestTitle(q)
-  local title=tostring(q.title or ("Quest "..tostring(q.id or "")))
+  local title=tostring(QuestieOcto.QuestModel:GetDisplayTitle(q.id,q.title) or ("Quest "..tostring(q.id or "")))
   if Settings():Get("enableTooltipsQuestLevel") then
     title="["..tostring(q.level or 0)..(QuestHasEliteMarker(q) and "+" or "").."] "..title
   end

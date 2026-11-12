@@ -6,6 +6,7 @@
   "scripts": {
     "build:database": "node Tools/build_database.js",
     "test:database": "node Tools/validate_database.js",
+    "test:quest-titles": "node Tools/validate_quest_titles.js",
     "test:migration": "node Tools/validate_database_migration.js"
   },
   "devDependencies": {

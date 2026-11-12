@@ -1,6 +1,7 @@
 # Questie-Octo Changelog
 
 ## Unreleased
+- Preserved client-localized active quest titles in the Quest Log, tracker, map/minimap tooltips, and quest detail tooltips across refreshes. Quests without a native active title retain the English database fallback.
 - Added a Quest Nodes dropdown to the world map for switching objective nodes between Clustered and Full Nodes. It sits below ModernMapMarkers-octo's Filter Markers and Find Marker controls when present and shares the existing options setting.
 - Click zone titles in the tracker to collapse or expand their quests. Collapsed zones are remembered per character.
 - Added Clickthrough Tracker under Tracker options. When enabled, the whole tracker passes mouse clicks and scrolling through to the world; turn it off in options to restore interaction.

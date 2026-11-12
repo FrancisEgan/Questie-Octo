@@ -389,7 +389,7 @@ local function AddCompactRewards(tooltip,questID,rewards)
 end
 
 local function HoverQuestTitle(questID,quest,text)
-  local title=quest.title or LinkTitle(text) or ("Quest "..tostring(questID))
+  local title=QuestieOcto.QuestModel:GetDisplayTitle(questID,quest.title) or LinkTitle(text) or ("Quest "..tostring(questID))
   local settings=Settings()
   if not settings or not settings.Get or not settings:Get("enableTooltipsQuestLevel") then return title end
   local level=tonumber(quest.level) or 0
@@ -440,7 +440,7 @@ function Q:PopulateQuestTooltip(tooltip,questID,text,wrapChars)
   local quest=QuestieOcto.QuestModel:Get(questID)
   if not quest then return false end
 
-  local title=quest.title or LinkTitle(text) or ("Quest "..tostring(questID))
+  local title=QuestieOcto.QuestModel:GetDisplayTitle(questID,quest.title) or LinkTitle(text) or ("Quest "..tostring(questID))
   local r,g,b=DifficultyColor(quest.level,questID)
   tooltip:AddLine(title,r,g,b)
   AddStatusLine(tooltip,QuestStatus(questID),questID)

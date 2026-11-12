@@ -205,15 +205,12 @@ local function StyleButton(button,index)
   CacheNativeQuestColor(button,index)
   RestoreQuestFont(button)
 
-  local nativeTitle=title
+  -- Keep the client title, including translations supplied by client patches.
+  -- The packaged quest database contains English presentation text only.
   local questID
   if QuestieOcto.API and QuestieOcto.API.GetQuestIDForLogIndex then
     questID=QuestieOcto.API:GetQuestIDForLogIndex(index)
   end
-  if questID and QuestieOcto.DatabaseAPI and QuestieOcto.DatabaseAPI.GetQuestTitle then
-    title=QuestieOcto.DatabaseAPI:GetQuestTitle(questID) or nativeTitle
-  end
-
   local text=title
   if Settings():Get("questLogShowLevels") then
     local numericLevel=tonumber(level)

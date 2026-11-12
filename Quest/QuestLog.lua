@@ -754,9 +754,8 @@ function QL:Refresh(fastRefresh)
           if questID then QL.stats.acceptedHintsUsed=(QL.stats.acceptedHintsUsed or 0)+1 end
         end
         if nativeQuestID and tonumber(nativeQuestID)>0 then nativeResolved[tonumber(nativeQuestID)]=true end
-        if questID and QuestieOcto.DatabaseAPI and QuestieOcto.DatabaseAPI.GetQuestTitle then
-          title=QuestieOcto.DatabaseAPI:GetQuestTitle(questID) or nativeTitle
-        end
+        -- Native quest titles are already localized by the client. Preserve
+        -- them across refreshes instead of substituting the English database.
         local objectives,objectiveSnapshot,allObjectivesDone,objectiveSource,objectiveMapSnapshot=ReadObjectives(index,questID)
         objectives=LocalizeObjectiveRows(questID,objectives)
         objectives=PreserveSettledObjectiveText(previousActive[questID],objectives)
