@@ -651,6 +651,44 @@ function QL:BeginAcceptedPolling()
   QuestieOcto.Scheduler:After(0.08,poll,"questlog-accepted-poll")
 end
 
+-- Collapsed native headers remove their child rows from GetQuestLogTitle(),
+-- and the in-memory cache that preserved them is empty after a /reload, so
+-- quests under a collapsed zone were treated as not active (drawn as
+-- available "!"). Expanding headers to read them is not an option: every
+-- expand/collapse fires QUEST_LOG_UPDATE synchronously, other addons react
+-- mid-operation and the Quest Log flickers.
+--
+-- Instead a small per-character record of the active quests is kept in
+-- SavedVariables. A quest missing from the visible rows stays active only
+-- while the zone header it was last seen under is collapsed (or, for a quest
+-- accepted straight into a collapsed zone, while any header is collapsed).
+-- QUEST_REMOVED / QUEST_TURNED_IN drop it at once. The quest log itself is
+-- never expanded, collapsed or reselected.
+local ACCEPT_GRACE_SECONDS=10
+
+function QL:ActiveStore()
+  if type(QuestieOctoDB)~="table" then return {} end
+  if type(QuestieOctoDB.questLogActive)~="table" then QuestieOctoDB.questLogActive={} end
+  return QuestieOctoDB.questLogActive
+end
+
+function QL:ForgetStoredQuest(questID)
+  questID=tonumber(questID)
+  if questID then self:ActiveStore()[questID]=nil end
+end
+
+function QL:RememberAcceptedQuest(questID)
+  questID=tonumber(questID)
+  if not questID or questID<=0 then return end
+  local store=self:ActiveStore()
+  if store[questID] then return end
+  local title=nil
+  if QuestieOcto.DatabaseAPI and QuestieOcto.DatabaseAPI.GetQuestTitle then
+    title=QuestieOcto.DatabaseAPI:GetQuestTitle(questID)
+  end
+  store[questID]={ title=title, status=0, accepted=GetTime and GetTime() or 0 }
+end
+
 function QL:Schedule(delay,fastRefresh)
   if not self.started then return end
 
@@ -895,6 +933,53 @@ function QL:Refresh(fastRefresh)
     -- abandon. Preserve only quests that were previously cached under a header
     -- that is currently collapsed AND that ClassicAPI still confirms active.
     -- Real abandon/turn-in paths therefore continue to disappear immediately.
+    local store=QL:ActiveStore()
+    local anyCollapsed=next(collapsedHeaders)~=nil
+    local now=GetTime and GetTime() or 0
+    local storeKeys=SortedNumericKeys(store)
+    for keyIndex=1,table.getn(storeKeys) do
+      local questID=storeKeys[keyIndex]
+      local saved=store[questID]
+      if not nextActive[questID] and type(saved)=="table" then
+        local zone=saved.zoneGroup
+        local recentAccept=saved.accepted and (now-saved.accepted)<ACCEPT_GRACE_SECONDS
+        local hidden=(zone and collapsedHeaders[zone]) or (not zone and (anyCollapsed or recentAccept))
+        if hidden then
+          local previous=previousActive[questID]
+          local state={}
+          if previous then
+            for key,value in pairs(previous) do state[key]=value end
+          else
+            state.id=questID
+            state.title=saved.title
+            state.level=saved.level
+            state.tag=saved.tag
+            state.status=saved.status or 0
+            state.complete=state.status==1
+            state.failed=state.status==-1
+            state.objectives={}
+          end
+          -- An accept straight into a collapsed zone has no known header yet;
+          -- keep that unknown so it stays while any header is collapsed.
+          state.zoneUnknown=(zone==nil) and true or nil
+          state.zoneGroup=zone or state.zoneGroup or "Other"
+          state.collapsed=true
+          QL.collapsedQuestIDs[questID]=state.zoneGroup
+          nextActive[questID]=state
+          nextMapState[questID]=tostring(state.status or 0).."\031"..tostring(state._objectiveMapSnapshot or "")
+          nativeResolved[questID]=true
+          QL.stats.resolved=QL.stats.resolved+1
+          QL.stats.storedQuestsPublished=(QL.stats.storedQuestsPublished or 0)+1
+          table.insert(snapshotParts,tostring(questID))
+          table.insert(snapshotParts,tostring(state.title or ""))
+          table.insert(snapshotParts,tostring(state.zoneGroup))
+          table.insert(snapshotParts,"1")
+          table.insert(snapshotParts,tostring(state.status or 0))
+          table.insert(snapshotParts,tostring(state._objectiveSnapshot or ""))
+        end
+      end
+    end
+
     local previousKeys=SortedNumericKeys(previousActive)
     for keyIndex=1,table.getn(previousKeys) do
       local questID=previousKeys[keyIndex]
@@ -997,6 +1082,21 @@ function QL:Refresh(fastRefresh)
     QL.mapState=nextMapState
     QL.mapSnapshot=true
     QL.active=nextActive
+    -- Rebuild the persisted record from what is active now (small fields
+    -- only). Quests accepted moments ago that the log has not listed yet
+    -- keep their pending entry until the grace period runs out.
+    local oldStore=QL:ActiveStore()
+    local newStore={}
+    for questID,state in pairs(nextActive) do
+      newStore[questID]={ title=state.title, level=state.level, tag=state.tag,
+        zoneGroup=(not state.zoneUnknown) and state.zoneGroup or nil, status=state.status }
+    end
+    for questID,saved in pairs(oldStore) do
+      if not newStore[questID] and type(saved)=="table" and saved.accepted and (now-saved.accepted)<ACCEPT_GRACE_SECONDS then
+        newStore[questID]=saved
+      end
+    end
+    if type(QuestieOctoDB)=="table" then QuestieOctoDB.questLogActive=newStore end
     PurgeAcceptedHints(nativeResolved)
     QL.running=false
     QL.stats.refreshes=QL.stats.refreshes+1
@@ -1121,6 +1221,7 @@ function QL:Start()
 
       local questID,fromIndex=ResolveRemovedQuestID(arg1)
       if questID then
+        QL:ForgetStoredQuest(questID)
         QL.stats.removedResolved=(QL.stats.removedResolved or 0)+1
         QL.stats.lastRemovedQuestID=questID
         if fromIndex then
@@ -1145,6 +1246,7 @@ function QL:Start()
     end
 
     if event=="QUEST_TURNED_IN" then
+      QL:ForgetStoredQuest(arg1)
       -- QUEST_REMOVED/QUEST_LOG_UPDATE normally follow a turn-in, but some
       -- compatibility layers can delay or omit one of them. Force a fast cache
       -- pass so the Tracker cannot retain a rewarded quest until another UI
@@ -1175,6 +1277,7 @@ function QL:Start()
 
       QL.acceptedQuestID=questID
       if questID then AddAcceptedHint(questID,arg1) end
+      if questID then QL:RememberAcceptedQuest(questID) end
       QL:BeginAcceptedPolling()
       QL:Schedule(0.01,true)
       return
