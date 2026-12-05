@@ -418,6 +418,7 @@ local function CreateGeneralTab()
       enableMiniMapIcons={type="toggle",order=3,name="Enable Minimap Icons",desc="Show quest icons on the minimap.",width="full",get=GetValue,set=SetValue},
       enableObjectives={type="toggle",order=4,name="Enable Objective Icons",desc="Show active quest objectives on the map and minimap.",width="full",get=GetValue,set=SetValue},
       enableTurnins={type="toggle",order=5,name="Enable Completed Quest Icons",desc="Show completed quest turn-ins on the map and minimap.",width="full",get=GetValue,set=SetValue},
+      hideCollapsedZoneMarkers={type="toggle",order=5.5,name="Hide Markers for Collapsed Zones",desc="When a zone is collapsed in the Quest Log or the Tracker, hide its quests' objective and turn-in icons on the map and minimap. Expanding the zone shows them again.",width="full",get=GetValue,set=SetValue},
       enableAvailable={type="toggle",order=6,name="Enable Available Quest Icons",desc="Show available quests on the map and minimap.",width="full",get=GetValue,set=SetValue},
 
       objective_density_label={type="description",order=8,name="Objective",fontSize="medium",width="normal"},

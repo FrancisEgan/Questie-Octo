@@ -18,6 +18,9 @@ S.defaults={
   enableObjectives=true,
   enableTurnins=true,
   enableAvailable=true,
+  -- Off by default: collapsing a zone (Quest Log header or Tracker zone) only
+  -- hides it from that list unless the player opts in to hiding its markers.
+  hideCollapsedZoneMarkers=false,
   globalScale=1,
   mapObjectiveOpacity=1,
 
@@ -268,7 +271,7 @@ function S:Set(key,value)
   if not self.db or SavedVariableBindingsChanged(self) then self:Initialize() end
 
   if key=="enableMapIcons" or key=="showAvailableQuestsWorldMap" or key=="showCompletedQuestsWorldMap" or key=="showSpecialQuestsWorldMap" or key=="enableObjectives" or key=="enableTurnins" or
-      key=="enableAvailable" or key=="enableMiniMapIcons" or
+      key=="enableAvailable" or key=="enableMiniMapIcons" or key=="hideCollapsedZoneMarkers" or
       key=="alwaysGlowMap" or key=="alwaysGlowMinimap" or
       key=="questObjectiveColors" or key=="questMinimapObjectiveColors" or
       key=="showLowLevelQuests" or key=="showEventQuests" or key=="showRepeatableQuests" or key=="showPvPRelatedQuests" or
@@ -353,6 +356,9 @@ function S:Set(key,value)
     end
     return true
   elseif key=="showMinimapButton" then
+    return true
+  elseif key=="hideCollapsedZoneMarkers" then
+    QuestieOcto:SendMessage("QUEST_LOG_COLLAPSE_STATE_CHANGED")
     return true
   elseif key=="autoAcceptQuests" or key=="autoTurnInQuests" or key=="autoAcceptGrayQuests" or key=="autoIncludeRepeatableQuests" then
     return true

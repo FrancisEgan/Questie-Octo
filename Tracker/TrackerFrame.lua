@@ -1032,6 +1032,9 @@ function T:ToggleZone(zone)
   if not zone or Settings():Get("trackerClickthrough") then return end
   local db=CharacterDB()
   db.collapsedZones[zone]=not db.collapsedZones[zone] or nil
+  if QuestieOcto.MinimapSettings and QuestieOcto.MinimapSettings:Get("hideCollapsedZoneMarkers") then
+    QuestieOcto:SendMessage("QUEST_LOG_COLLAPSE_STATE_CHANGED")
+  end
   self:SetTrackerHoverQuest(nil)
   if GameTooltip then GameTooltip:Hide() end
   self:Render()
