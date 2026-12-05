@@ -306,7 +306,31 @@ function Q:InstallVisibilityWatcher()
   end
 end
 
+-- With every zone collapsed there is no quest row to select. The stock
+-- QuestLog_SetFirstValidSelection() then selects row 1 -- a header -- and
+-- QuestLog_SetSelection() expands a selected header, so the last zone could
+-- never be collapsed while the Quest Log was open (traced in game:
+-- QuestLog_Update > SetFirstValidSelection > SetSelection > ExpandQuestHeader).
+-- Only that case is changed: with any quest row present the stock function
+-- runs as before.
+function Q:InstallFirstSelectionGuard()
+  if self.selectionGuarded or type(QuestLog_SetFirstValidSelection)~="function" then return end
+  local original=QuestLog_SetFirstValidSelection
+  self.originalSetFirstValidSelection=original
+  QuestLog_SetFirstValidSelection=function()
+    local entries=type(GetNumQuestLogEntries)=="function" and GetNumQuestLogEntries() or 0
+    for index=1,entries or 0 do
+      local _,_,_,isHeader=GetQuestLogTitle(index)
+      if not isHeader then return original() end
+    end
+    Q.stats=Q.stats or {}
+    Q.stats.allCollapsedSelectionsSkipped=(Q.stats.allCollapsedSelectionsSkipped or 0)+1
+  end
+  self.selectionGuarded=true
+end
+
 function Q:InstallHook()
+  self:InstallFirstSelectionGuard()
   if self.hooked or type(QuestLog_Update)~="function" then return end
   local original=QuestLog_Update
   self.originalUpdate=original
