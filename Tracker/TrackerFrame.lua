@@ -629,6 +629,19 @@ function T:GetQuestTimerSeconds(quest)
     end
   end
 
+  -- 1.12 lists running quest timers natively (the client's QuestTimerFrame
+  -- uses the same calls). Reading them needs no selection; selecting every
+  -- quest on each Tracker render made the Quest Log selection flicker.
+  if type(GetQuestTimers)=="function" and type(GetQuestIndexForTimer)=="function" then
+    local timers={ GetQuestTimers() }
+    for timerIndex=1,table.getn(timers) do
+      if tonumber(GetQuestIndexForTimer(timerIndex))==index then
+        return tonumber(timers[timerIndex])
+      end
+    end
+    return nil
+  end
+
   -- Questie 3.3.5 compatibility path: GetQuestLogTimeLeft is tied to the
   -- selected quest on old clients. Temporarily select this quest, read the
   -- timer, then restore the player's previous selection immediately.
