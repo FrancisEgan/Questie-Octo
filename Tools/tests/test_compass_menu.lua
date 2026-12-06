@@ -46,14 +46,35 @@ local w=added[1]
 check(w and w.m==148 and math.abs(w.x-0.42)<1e-9 and math.abs(w.y-0.41)<1e-9,"nearest target on the player's map")
 check(w and w.o.owner=="user" and w.o.key=="questie-menu","player's own waypoint, replaced by the next menu pick")
 check(w and string.find(w.o.title,"Murkdeep slain",1,true)~=nil,"titled with the objective")
+print("Quest level: nearest across every unfinished objective")
+QuestieOcto.Map.GetTrackerTargets=function(_,qid,idx)
+  if idx==1 then return { {x=80,y=80,mapID=148} } end
+  if idx==2 then return { {x=39,y=44,mapID=148}, {x=12,y=30,mapID=148} } end
+  if idx==nil then return { {x=55,y=60,mapID=148} } end
+  return {}
+end
+T.contextObjectives={{index=1,text="Murkdeep slain: 0/1"},{index=2,text="Sample: 0/1"}}
+buttons={}; T:InitializeQuestMenu(1)
+local entry=nil
+for _,b in ipairs(buttons) do if b.text=="Set Compass Waypoint" then entry=b end end
+check(entry and not entry.disabled,"an unfinished quest offers it on the first menu")
+T:ContextCompass(4740,nil)
+local q=added[table.getn(added)]
+check(q and math.abs(q.x-0.39)<1e-9 and math.abs(q.y-0.44)<1e-9,"the nearest of all objectives' places")
+check(q and string.find(q.o.title,"Sample",1,true)~=nil,"titled with that objective")
+QuestieOcto.Map.GetTrackerTargets=function(_,qid,idx) if idx==nil then return { {x=55,y=60,mapID=148} } end return {} end
+buttons={}; T:InitializeQuestMenu(1); entry=nil
+for _,b in ipairs(buttons) do if b.text=="Set Compass Waypoint" then entry=b end end
+check(entry and entry.disabled,"greyed out when no objective has a place")
+local before=table.getn(added)
 T.contextQuest.complete=true
 buttons={}; T:InitializeQuestMenu(1)
 hasCompass=false
 for _,b in ipairs(buttons) do if b.text=="Set Compass Waypoint" then hasCompass=true end end
 check(hasCompass,"completed quest offers it for the turn-in")
 T:ContextCompass(4740,nil)
-check(added[2] and string.find(added[2].o.title,"(turn in)",1,true)~=nil,"turn-in waypoint titled")
+check(added[before+1] and string.find(added[before+1].o.title,"(turn in)",1,true)~=nil,"turn-in waypoint titled")
 QuestieOcto.Map.GetTrackerTargets=function() return {} end
 T:ContextCompass(4740,2)
-check(table.getn(added)==2 and printed[table.getn(printed)]~=nil,"no location: message, no waypoint")
+check(table.getn(added)==before+1 and printed[table.getn(printed)]~=nil,"no location: message, no waypoint")
 print(p.." passed, "..f.." failed") if f>0 then os.exit(1) end

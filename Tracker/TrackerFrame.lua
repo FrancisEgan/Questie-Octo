@@ -899,32 +899,58 @@ local function CompassAvailable()
   return OctoCompass and OctoCompass.AddWaypoint and true or false
 end
 
+-- Nearest target on the player's map, measured in yards when ClassicAPI
+-- knows the map's size. Targets on other maps are only used when none is on
+-- the player's map; among those the first is kept (the map's own order).
 local function NearestTarget(targets)
-  local best,bestDist=nil,nil
+  local best,bestDist,fallback=nil,nil,nil
   local playerMap,px,py=nil,nil,nil
+  local w,h=1,1
   if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
     local ok,mapID=pcall(C_Map.GetBestMapForUnit,"player")
     if ok and mapID then
       local okPos,pos=pcall(C_Map.GetPlayerMapPosition,mapID,"player")
       if okPos and type(pos)=="table" and pos.x then playerMap,px,py=mapID,pos.x*100,pos.y*100 end
+      if C_Map.GetMapWorldSize then
+        local okSize,ww,hh=pcall(C_Map.GetMapWorldSize,mapID)
+        if okSize and tonumber(ww) and tonumber(hh) and ww>0 and hh>0 then w,h=ww,hh end
+      end
     end
   end
   for _,target in pairs(targets or {}) do
     if playerMap and tonumber(target.mapID)==tonumber(playerMap) then
-      local dx,dy=target.x-px,target.y-py
+      local dx,dy=(target.x-px)*w,(target.y-py)*h
       local dist=dx*dx+dy*dy
       if not bestDist or dist<bestDist then best,bestDist=target,dist end
-    elseif not best then
-      best=target
+    elseif not fallback then
+      fallback=target
     end
   end
-  return best
+  return best or fallback
+end
+
+-- Every place the quest can be worked on now: the turn-in when it is done,
+-- otherwise every unfinished objective. Each target keeps its objective.
+function T:CompassTargets(questID,objectiveIndex)
+  local map=QuestieOcto.Map
+  if not (map and map.GetTrackerTargets) then return {} end
+  local quest=self.contextQuest
+  if objectiveIndex or (quest and quest.complete) then
+    return map:GetTrackerTargets(questID,objectiveIndex) or {}
+  end
+  local all={}
+  for _,entry in pairs(self.contextObjectives or {}) do
+    for _,target in pairs(map:GetTrackerTargets(questID,entry.index) or {}) do
+      table.insert(all,{x=target.x,y=target.y,mapID=target.mapID,objective=entry})
+    end
+  end
+  return all
 end
 
 function T:ContextCompass(questID,objectiveIndex)
   CloseTrackerMenu()
   if not CompassAvailable() or not (QuestieOcto.Map and QuestieOcto.Map.GetTrackerTargets) then return end
-  local target=NearestTarget(QuestieOcto.Map:GetTrackerTargets(questID,objectiveIndex))
+  local target=NearestTarget(self:CompassTargets(questID,objectiveIndex))
   if not target then
     if QuestieOcto.Print then QuestieOcto:Print("No location was found for the compass.") end
     return
@@ -935,6 +961,8 @@ function T:ContextCompass(questID,objectiveIndex)
     for _,entry in pairs(self.contextObjectives or {}) do
       if entry.index==objectiveIndex then title=title..": "..tostring(entry.text) end
     end
+  elseif target.objective then
+    title=title..": "..tostring(target.objective.text)
   else
     title=title.." (turn in)"
   end
@@ -956,9 +984,15 @@ function T:InitializeQuestMenu(level)
         and QuestieOcto.Map:CanShowTrackerFinisher(quest.id,quest.zoneGroup)
       AddTrackerMenuButton("Show on Map",function(qid) T:ContextShowFinisher(qid) end,quest.id,nil,false,nil,false,not canShow)
       if CompassAvailable() then
-        AddTrackerMenuButton("Set Compass Waypoint",function(qid) T:ContextCompass(qid) end,quest.id,nil,false,nil,false,not canShow)
+        AddTrackerMenuButton("Set Compass Waypoint",function(qid) T:ContextCompass(qid) end,quest.id,nil,false,nil,false,
+          table.getn(self:CompassTargets(quest.id))==0)
       end
     elseif table.getn(self.contextObjectives or {})>0 then
+      if CompassAvailable() then
+        -- Nearest place across every unfinished objective.
+        local hasTarget=table.getn(self:CompassTargets(quest.id))>0
+        AddTrackerMenuButton("Set Compass Waypoint",function(qid) T:ContextCompass(qid) end,quest.id,nil,false,nil,false,not hasTarget)
+      end
       AddTrackerMenuButton("Objectives",nil,nil,nil,true,"objectives",false,false)
     end
 
@@ -984,7 +1018,8 @@ function T:InitializeQuestMenu(level)
         and QuestieOcto.Map:CanShowTrackerObjective(quest.id,objectiveIndex,quest.zoneGroup)
       AddTrackerMenuButton("Show on Map",function(qid,index) T:ContextShowObjective(qid,index) end,quest.id,objectiveIndex,false,nil,false,not canShow)
       if CompassAvailable() then
-        AddTrackerMenuButton("Set Compass Waypoint",function(qid,index) T:ContextCompass(qid,index) end,quest.id,objectiveIndex,false,nil,false,not canShow)
+        AddTrackerMenuButton("Set Compass Waypoint",function(qid,index) T:ContextCompass(qid,index) end,quest.id,objectiveIndex,false,nil,false,
+          table.getn(self:CompassTargets(quest.id,objectiveIndex))==0)
       end
     end
   end
