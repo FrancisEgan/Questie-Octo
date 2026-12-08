@@ -505,10 +505,29 @@ local function BuildPermanentMapNodes()
   BuildRareMobNodes()
 end
 
+-- Opt-in: a quest whose zone is collapsed in the Quest Log or in the Tracker
+-- contributes no objective/turn-in markers. Availability ("!") is unaffected.
+local function IsInCollapsedZone(questID,state)
+  if not QuestieOcto.MinimapSettings or not QuestieOcto.MinimapSettings.Get
+    or not QuestieOcto.MinimapSettings:Get("hideCollapsedZoneMarkers") then
+    return false
+  end
+  if state.collapsed or (QuestieOcto.QuestLog.IsQuestCollapsed and QuestieOcto.QuestLog:IsQuestCollapsed(questID)) then
+    return true
+  end
+  local tracker=QuestieOctoDB and QuestieOctoDB.tracker
+  local zones=tracker and tracker.collapsedZones
+  return zones and state.zoneGroup and zones[state.zoneGroup] and true or false
+end
+
 local function BuildActiveQuestNodes(questID)
   local state=QuestieOcto.QuestLog.active[questID]
   local q=QuestieOcto.QuestModel:Get(questID)
   if not state or not q then return end
+  if IsInCollapsedZone(questID,state) then
+    CurrentStats().collapsedZoneSkipped=(CurrentStats().collapsedZoneSkipped or 0)+1
+    return
+  end
 
   if state.complete then
     for _,id in pairs(q.finishes.creature or {}) do
@@ -896,6 +915,15 @@ function N:OnItemStartsChanged(changedQuests)
   self:RefreshAvailability(changedQuests)
 end
 
+-- Collapse/expand (Quest Log header, Tracker zone) or toggling the option:
+-- re-evaluate only the active quests' markers.
+function N:OnCollapseStateChanged()
+  local changed={}
+  for questID in pairs(QuestieOcto.QuestLog.active or {}) do changed[questID]=true end
+  self:RefreshQuests(changed)
+end
+
+QuestieOcto:RegisterMessage("QUEST_LOG_COLLAPSE_STATE_CHANGED",N,"OnCollapseStateChanged")
 QuestieOcto:RegisterMessage("OBJECTIVES_READY",N,"OnInputReady")
 QuestieOcto:RegisterMessage("OBJECTIVES_CHANGED",N,"OnObjectivesChanged")
 QuestieOcto:RegisterMessage("ITEM_STARTS_READY",N,"OnInputReady")

@@ -991,6 +991,14 @@ function M:CanShowTrackerFinisher(questID,zoneGroup)
   return ChooseTrackerTargetMap(targets,zoneGroup) and true or false
 end
 
+-- The same targets "Show on Map" uses: { x, y (0-100), mapID, ... } for a
+-- quest's turn-in (objectiveIndex nil) or one objective. For optional
+-- consumers such as a waypoint arrow.
+function M:GetTrackerTargets(questID,objectiveIndex)
+  if objectiveIndex then return CollectTrackerObjectiveTargets(questID,objectiveIndex) end
+  return CollectTrackerFinisherTargets(questID)
+end
+
 function M:ShowTrackerFinisher(questID,zoneGroup)
   local targets=CollectTrackerFinisherTargets(questID)
   local mapID,specialContext=ChooseTrackerTargetMap(targets,zoneGroup)
